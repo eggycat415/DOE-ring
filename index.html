@@ -44,6 +44,7 @@ select,input[type=datetime-local]{width:100%;min-height:44px;padding:8px 10px;bo
 <label><span class="lab" style="display:block">全部 32 种</span><select id="ring"></select></label>
 <label><span class="lab" style="display:block">上线时间（本机时间）</span><input type="datetime-local" id="when" step="60"></label>
 </div>
+
 <p class="lab" style="margin-top:16px">符文数量</p><div class="chips" id="cnt"><button class="chip" data-n="7" aria-pressed="true">7 符文</button><button class="chip" data-n="5" aria-pressed="false">5 符文</button><button class="chip" data-n="4" aria-pressed="false">4 符文</button></div>
 <div class="quick"><button data-q="now">现在</button><button data-q="t20">今晚 20:00</button><button data-q="m20">明天 20:00</button><button data-q="next">下一个时间段</button></div>
 <button class="go" id="go">查询</button>
@@ -80,8 +81,8 @@ select,input[type=datetime-local]{width:100%;min-height:44px;padding:8px 10px;bo
 <ul>
 <li>符文编号就是符文图案的编号（和之前四符文速查表一样），不是拨盘上的位置。房主必须解锁用到的图案，并严格按顺序输入。</li>
 <li>时间段按服务器时间每 20 分钟切换（每小时 :00、:20、:40）。输入符文和出发要在同一段内完成，临近切换不要开始。</li>
-<li>组队时以房主的时间段为准，由房主输入符文。</li>
-<li>奖励 #1/#2 是物品的生成编号，不是开箱顺序；在地穴里收集目标戒指并成功撤离。</li>
+<li>组队时以房主为准，由房主输入符文。</li>
+<li>每个地穴会生成 2 枚戒指，只有查询的那一枚（看奖励编号 #1/#2）是满值，另一枚是随机的。#1/#2 是生成编号，不是开箱顺序；收集目标戒指并成功撤离。</li><li>「时间弯曲者之戒」（神话冷却）和「时间导体」（减速词条加移速）是两种不同的戒指，别选错。</li>
 <li>传奇满值需要角色等级足够高（速查表注明 50–60 级，转生按 60 计）；等级低时同一顺序可能出低品质。</li>
 <li>7 符文每段都能接近 100%；4、5 符文可选的顺序少，最好的结果一般在 99.8% 以上，看「预测数值」判断是否够用。</li>
 <li>结果按游戏代码推算；电脑或手机时间要准确（建议开启自动同步时间）。</li>
@@ -93,7 +94,7 @@ const P=16777619;
 function mix(h,n){for(let i=0;i<4;i++){h=Math.imul(h^(n&255),P)>>>0;n>>>=8;}return h;}
 function hs(seed,t,extra,ex){let h=mix(2166136261,seed>>>0);for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h=Math.imul(h^(c&255),P)>>>0;h=Math.imul(h^(c>>8),P)>>>0;}if(extra)h=mix(h,ex>>>0);return h|0;}
 const MAX=2147483647;
-function nrand(Seed){const sa=new Int32Array(56);let ii,mj,mk;const sub=Seed===-2147483648?MAX:Math.abs(Seed);mj=161803398-sub;sa[55]=mj;mk=1;for(let i=1;i<55;i++){ii=(21*i)%55;sa[ii]=mk;mk=mj-mk;if(mk<0)mk+=MAX;mj=sa[ii];}for(let k=1;k<5;k++)for(let i=1;i<56;i++){let x=sa[i]-sa[1+(i+30)%55];if(x<0)x+=MAX;sa[i]=x;}let a=0,b=21;return function(max){if(++a>=56)a=1;if(++b>=56)b=1;let r=sa[a]-sa[b];if(r===MAX)r--;if(r<0)r+=MAX;sa[a]=r;return Math.floor(r*(1/MAX)*max);};}
+function nrand(Seed){const sa=new Int32Array(56);let ii,mj,mk;const sub=Seed===-2147483648?MAX:Math.abs(Seed);mj=161803398-sub;sa[55]=mj;mk=1;for(let i=1;i<55;i++){ii=(21*i)%55;sa[ii]=mk;mk=(mj-mk)|0;if(mk<0)mk=(mk+MAX)|0;mj=sa[ii];}for(let k=1;k<5;k++)for(let i=1;i<56;i++){let x=(sa[i]-sa[1+(i+30)%55])|0;if(x<0)x=(x+MAX)|0;sa[i]=x;}let a=0,b=21;return function(max){if(++a>=56)a=1;if(++b>=56)b=1;let r=(sa[a]-sa[b])|0;if(r===MAX)r--;if(r<0)r=(r+MAX)|0;sa[a]=r;return Math.floor(r*(1/MAX)*max);};}
 const pools=[[10,11,12,13,14],[30,31,33,34,35,36],[50,51,53,54,55,56,57],[70,71,72,73,74,75,76],[90,91,92,93,94,95,96]];
 function perkOf(ds,v2){const nx=nrand(hs(ds,"crypt-ring-order",1,0));const o=[0,1,2,3,4];for(let i=4;i>0;i--){const j=nx(i+1);const q=o[i];o[i]=o[j];o[j]=q;}const pl=pools[o[0]];return pl[v2%pl.length];}
 function search(reset,targets,n){
@@ -121,8 +122,11 @@ function search(reset,targets,n){
  const tierOf=ds=>n===3?(ds&1)+1:n===4?((ds&1)|2)+1:n;
  for(const t of targets){const b=best[t];if(b.roll<0)continue;const q=b.roll<33/53?2:3;b.q=q;b.tier=tierOf(b.ds);b.strength=q===3?Math.fround(.78+.22*b.roll):Math.fround(.74+.22*b.roll);}
  return best;}
-function windowSeed(ms){return 51779664+Math.floor(ms/1200000);}
-return {search,windowSeed};}
+function rewards(ds){const h=hs(ds,"crypt-ring",0,0);const base=Math.abs(h);const nx=nrand(hs(ds,"crypt-ring-order",1,0));const o=[0,1,2,3,4];for(let i=4;i>0;i--){const j=nx(i+1);const q=o[i];o[i]=o[j];o[j]=q;}
+ const out=[];for(let idx=0;idx<2;idx++){const rs=(base+idx*1000)%1000000;let s0=rs>>>0,s1=(Math.imul(1812433253,s0)+1)>>>0,s2=(Math.imul(1812433253,s1)+1)>>>0,s3=(Math.imul(1812433253,s2)+1)>>>0;let t=(s0^(s0<<11))>>>0;let v=(s3^(s3>>>19)^t^(t>>>8))>>>0;const roll=Math.fround((v&0x7fffff)/8388607);s0=s1;s1=s2;s2=s3;s3=v;t=(s0^(s0<<11))>>>0;const v2=(s3^(s3>>>19)^t^(t>>>8))>>>0;const pl=pools[o[idx]];const q=roll<33/53?2:3;out.push({perk:pl[v2%pl.length],q,strength:q===3?Math.fround(.78+.22*roll):Math.fround(.74+.22*roll)});}
+ return out;}
+function windowSeed(ms,off){return 51779664+Math.floor((ms+(off||0)*60000)/1200000);}
+return {search,windowSeed,rewards};}
 {
 const E=makeEngine();
 const R=[[10,"掠夺者之戒","Predator's Ring",10,35,"pp"],[11,"破坏者之带","Breaker's Band",.1,.35,"%"],[12,"暗影突击戒指","Shadowstrike Ring",.3,.65,"%"],[13,"侦察兵的玺戒","Scout's Signet",.3,.65,"%"],[14,"分裂之戒","Sundering Ring",.1,1.2,"armor"],[30,"坚韧之戒","Ring of Fortitude",6,4.2,"hp"],[31,"不死之带","Undying Band",.05,.3,"%"],[33,"守卫者的玺戒","Guardian's Signet",.05,.3,"%"],[34,"幸存者之戒","Survivor's Ring",.1,.4,"%"],[35,"救赎之带","Band of Salvation",240,160,"s"],[36,"力量导体","Power Conduit",.1,.25,"%"],[50,"纯净之戒","Purity Ring",.1,.7,"%"],[51,"毒牙之戒","Venomfang Ring",.05,.65,"%"],[53,"炼金术士之戒","Alchemist's Ring",.05,.2,"%"],[54,"征服之戒","Conquest Ring",.2,1.6,"s"],[55,"冰冻导体","Ice Conduit",.1,.7,"%"],[56,"热量导体","Heat Conduit",.1,.7,"%"],[57,"毒液导体","Toxic Conduit",.1,.7,"%"],[70,"时间弯曲者之戒","Time Bender Ring",.05,.2,"%"],[71,"吸血鬼玺戒","Vampiric Signet",.6,1.8,"hp"],[72,"冲刺之戒","Rush Ring",.1,.15,"%"],[73,"狂战士环","Berserker's Loop",.02,.04,"%"],[74,"收割者之戒","Reaper's Ring",.05,.15,"%"],[75,"微型放大器","Micro Amplifier",.05,.15,"%"],[76,"时间导体","Chrono Conduit",.02,.06,"%"],[90,"宝藏之戒","Treasure Ring",.1,.35,"%"],[91,"清道夫之戒","Scavenger's Ring",.01,.08,"%"],[92,"恐怖之戒","Scary Ring",.1,.35,"%"],[93,"幸运导体","Lucky Conduit",.03,.1,"%"],[94,"咒语编织者之带","Hex Weaver Band",3,10,"pp"],[95,"决斗者之戒","Duelist's Ring",.1,.25,"%"],[96,"铁匠之戒","Blacksmith's Ring",3,10,"pp"]];
@@ -143,18 +147,19 @@ const day=d=>`${d.getMonth()+1}月${d.getDate()}日`;
 if(!when.value)when.value=toLocalInput(new Date());
 function fmtVal(r,st){const v=r[3]+(r[4]-r[3])*st;const u=r[5];
  if(u==='%')return (v*100).toFixed(2)+'%';if(u==='pp')return v.toFixed(2)+' 个百分点';if(u==='armor')return v.toFixed(3)+' 护甲单位';if(u==='hp')return v.toFixed(3)+' HP';if(u==='s')return v.toFixed(2)+' 秒';return v.toFixed(2);}
-const winStart=s=>new Date((s-51779664)*1200000);
-function tick(){const n=Date.now();const s=E.windowSeed(n);const st=winStart(s),en=winStart(s+1);$('now').textContent=hm(new Date(n));$('curwin').textContent=hm(st)+'–'+hm(en);const l=Math.max(0,en-n);$('left').textContent=Math.floor(l/60000)+' 分 '+pad(Math.floor(l/1000)%60)+' 秒';}
+const OFF=0;
+const winStart=s=>new Date((s-51779664)*1200000-OFF*60000);
+function tick(){const n=Date.now();const s=E.windowSeed(n,OFF);const st=winStart(s),en=winStart(s+1);$('now').textContent=hm(new Date(n));$('curwin').textContent=hm(st)+'–'+hm(en);const l=Math.max(0,en-n);$('left').textContent=Math.floor(l/60000)+' 分 '+pad(Math.floor(l/1000)%60)+' 秒';}
 tick();setInterval(tick,1000);
 const cache={};let N=7;try{const x=+localStorage.getItem('ring-n');if([4,5,7].includes(x))N=x}catch(e){}
 function syncN(){document.querySelectorAll('#cnt .chip').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.n===N))}syncN();
 document.querySelectorAll('#cnt .chip').forEach(c=>c.onclick=()=>{N=+c.dataset.n;syncN();try{localStorage.setItem('ring-n',N)}catch(e){}run();});
-function find(seed,p){const k=seed+':'+p+':'+N;if(!cache[k])cache[k]=E.search(seed,[p],N)[p];return cache[k];}
+function find(seed,p){const k=seed+':'+p+':'+N+':'+OFF;if(!cache[k])cache[k]=E.search(seed,[p],N)[p];return cache[k];}
 const sleep=()=>new Promise(r=>setTimeout(r,30));
 let job=0;
 async function run(){
  const my=++job;const p=+sel.value,r=BY[p];const t=new Date(when.value);if(isNaN(t)){$('out').textContent='请先选择时间。';return;}
- const seed=E.windowSeed(t.getTime());
+ const seed=E.windowSeed(t.getTime(),OFF);
  $('out').className='busy';$('out').textContent='正在计算 '+r[1]+' …（遍历全部符文顺序）';$('more').innerHTML='';
  await sleep();if(my!==job)return;
  const b=find(seed,p);const st=winStart(seed),en=winStart(seed+1);const n=Date.now();
@@ -164,6 +169,7 @@ async function run(){
  <div class="runes">${b.runes.map((x,i)=>`<div class="rune"><small>${i+1}</small>${x}</div>`).join('')}</div>
  <div class="seq">依次点击：${b.runes.join(' → ')}</div>
  <div class="stats"><div>预测数值<b>${fmtVal(r,b.strength)}</b></div><div>强度<b>${(b.strength*100).toFixed(3)}%</b></div><div>品质<b>${b.q===3?'传奇':'稀有'}</b></div><div>奖励编号<b>#${b.reward}</b></div><div>地穴难度<b>T${b.tier}</b></div></div>
+ ${(()=>{const rw=E.rewards(b.ds);const o=rw[2-b.reward];const orr=BY[o.perk];return `<p class="seq" style="margin-top:14px">同一地穴还有奖励 #${3-b.reward}：${orr[1]}（${o.q===3?'传奇':'稀有'}，强度 ${(o.strength*100).toFixed(1)}%，${fmtVal(orr,o.strength)}）。它是随机的，不保证满值，不要和目标戒指搞混。</p>`})()}
  <button class="copy" id="cp">复制顺序</button></div>`;
  $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(r[1]+' '+N+'符文 '+day(st)+' '+hm(st)+'-'+hm(en)+'：'+b.runes.join('-'));$('cp').textContent='已复制'}catch(e){$('cp').textContent='复制失败，请手动记录'}};
  $('more').innerHTML='<h3>后面三个时间段（错过时备用）</h3><div id="ml" class="busy">计算中…</div>';
@@ -173,7 +179,7 @@ async function run(){
 document.querySelectorAll('#fav .chip').forEach(c=>c.onclick=()=>{sel.value=c.dataset.p;syncChips();try{localStorage.setItem('ring-pick',sel.value)}catch(e){}run();});
 sel.onchange=()=>{syncChips();try{localStorage.setItem('ring-pick',sel.value)}catch(e){}};
 document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{const d=new Date();const q=b.dataset.q;
- if(q==='t20')d.setHours(20,0,0,0);else if(q==='m20'){d.setDate(d.getDate()+1);d.setHours(20,0,0,0);}else if(q==='next'){const s=E.windowSeed(Date.now())+1;when.value=toLocalInput(winStart(s));run();return;}
+ if(q==='t20')d.setHours(20,0,0,0);else if(q==='m20'){d.setDate(d.getDate()+1);d.setHours(20,0,0,0);}else if(q==='next'){const s=E.windowSeed(Date.now(),OFF)+1;when.value=toLocalInput(winStart(s));run();return;}
  when.value=toLocalInput(d);run();});
 $('go').onclick=run;
 }
